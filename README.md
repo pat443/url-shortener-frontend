@@ -3,7 +3,7 @@
 Čelni del študentskega projekta **Krajšalnik povezav** (React, TypeScript `strict`, Vite, React Query, `react-hook-form`, `zod`).
 
 - **Produkcijski naslov aplikacije:** *(bo dodan po prvem deployu na Vercel, S-17)*
-- **Repozitorij zaledja:** *(povezava na zaledje)*
+- **Repozitorij zaledja:** https://github.com/pat443/url-shortener-backend
 
 ## Lokalni zagon od nič
 
