@@ -1,3 +1,5 @@
+import { getAccessToken, UNAUTHORIZED_EVENT } from '../auth/storage';
+
 export interface ApiErrorBody {
   statusCode: number;
   error: string;
@@ -9,12 +11,14 @@ export interface ApiErrorBody {
 export class ApiRequestError extends Error {
   readonly statusCode: number;
   readonly messages: string[];
+  readonly retryAfterSeconds: number | null;
 
-  constructor(statusCode: number, messages: string[]) {
+  constructor(statusCode: number, messages: string[], retryAfterSeconds: number | null = null) {
     super(messages.join(' '));
     this.name = 'ApiRequestError';
     this.statusCode = statusCode;
     this.messages = messages;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -22,37 +26,105 @@ export const API_BASE_URL =
   (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ??
   'http://localhost:3000';
 
-export interface HealthResponse {
-  status: 'ok';
-  database: 'up';
-  timestamp: string;
+interface RequestResult<T> {
+  data: T;
+  response: Response;
 }
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
+const AUTH_FREE_PATHS = ['/auth/login', '/auth/register'];
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<RequestResult<T>> {
+  const headers = new Headers(init.headers);
+  const token = getAccessToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  } catch {
+    throw new ApiRequestError(0, [
+      'Strežnika ni bilo mogoče doseči. Preverite povezavo in poskusite znova.',
+    ]);
+  }
 
   if (!response.ok) {
     let messages = [`Napaka strežnika (${response.status}).`];
     try {
-      const errBody = (await response.json()) as Partial<ApiErrorBody>;
-      if (Array.isArray(errBody.message) && errBody.message.length > 0) {
-        messages = errBody.message;
+      const errorBody = (await response.json()) as Partial<ApiErrorBody>;
+      if (Array.isArray(errorBody.message) && errorBody.message.length > 0) {
+        messages = errorBody.message.map((item) => String(item));
       }
     } catch {
-      // Ignore non-JSON error body
+      // Non-JSON error body: keep the generic message.
     }
-    throw new ApiRequestError(response.status, messages);
+
+    const retryAfterHeader = response.headers.get('Retry-After');
+    const retryAfterSeconds =
+      retryAfterHeader !== null && Number.isFinite(Number(retryAfterHeader))
+        ? Number(retryAfterHeader)
+        : null;
+
+    if (response.status === 401 && !AUTH_FREE_PATHS.includes(path)) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+
+    throw new ApiRequestError(response.status, messages, retryAfterSeconds);
   }
 
-  return (await response.json()) as T;
+  if (response.status === 204) {
+    return { data: undefined as T, response };
+  }
+
+  const text = await response.text();
+  if (text.length === 0) {
+    return { data: undefined as T, response };
+  }
+
+  return { data: JSON.parse(text) as T, response };
 }
 
-export function fetchHealth(): Promise<HealthResponse> {
-  return apiFetch<HealthResponse>('/health');
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const result = await request<T>(path, init);
+  return result.data;
+}
+
+export async function apiFetchList<T>(path: string, init?: RequestInit): Promise<{ items: T[]; total: number }> {
+  const result = await request<T[]>(path, init);
+  const totalHeader = result.response.headers.get('X-Total-Count');
+  const total =
+    totalHeader !== null && Number.isFinite(Number(totalHeader))
+      ? Number(totalHeader)
+      : result.data.length;
+  return { items: result.data, total };
+}
+
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });
+}
+
+export function apiPatch<T>(path: string, body: unknown): Promise<T> {
+  return apiFetch<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function apiDelete(path: string): Promise<void> {
+  return apiFetch<void>(path, { method: 'DELETE' });
+}
+
+export function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiRequestError) {
+    return error.messages.join(' ');
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return 'Prišlo je do neznane napake.';
+}
+
+export function buildShortUrl(code: string): string {
+  return `${API_BASE_URL}/r/${encodeURIComponent(code)}`;
 }

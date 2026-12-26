@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 interface QueryStateProps {
   isLoading: boolean;
   isError: boolean;
@@ -5,7 +7,8 @@ interface QueryStateProps {
   onRetry?: () => void;
   isEmpty?: boolean;
   emptyMessage?: string;
-  children: React.ReactNode;
+  loadingMessage?: string;
+  children: ReactNode;
 }
 
 /**
@@ -19,24 +22,23 @@ export function QueryState({
   onRetry,
   isEmpty = false,
   emptyMessage = 'Ni podatkov za prikaz.',
+  loadingMessage = 'Nalaganje podatkov ...',
   children,
 }: QueryStateProps) {
   if (isLoading) {
     return (
       <p className="muted" role="status" aria-live="polite">
-        Nalaganje podatkov ...
+        {loadingMessage}
       </p>
     );
   }
 
   if (isError) {
     return (
-      <div role="alert">
-        <p className="badge badge-err">
-          {errorMessage ?? 'Prišlo je do napake pri nalaganju.'}
-        </p>
+      <div role="alert" className="state-box">
+        <p className="badge badge-err">{errorMessage ?? 'Prišlo je do napake pri nalaganju.'}</p>
         {onRetry ? (
-          <div style={{ marginTop: '0.75rem' }}>
+          <div className="state-action">
             <button type="button" className="btn btn-secondary" onClick={onRetry}>
               Poskusi znova
             </button>
@@ -47,7 +49,11 @@ export function QueryState({
   }
 
   if (isEmpty) {
-    return <p className="muted">{emptyMessage}</p>;
+    return (
+      <p className="muted" role="status">
+        {emptyMessage}
+      </p>
+    );
   }
 
   return <>{children}</>;
