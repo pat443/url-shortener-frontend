@@ -3,7 +3,7 @@
 Čelni del študentskega projekta **Krajšalnik povezav** (React 19, TypeScript `strict`, Vite, React Query, `react-hook-form`, `zod`, `react-router-dom`, `qrcode`).
 
 - **Repozitorij zaledja:** https://github.com/pat443/url-shortener-backend
-- **Produkcijski naslov aplikacije:** *(bo dodan po prvem deployu na Vercel, S-17)*
+- **Produkcijski naslov aplikacije:** https://pat443.github.io (prosta domena `https://krajsalnik.is-a.dev` po odobritvi); načrt Vercela glej spodaj
 - **Načrt in dokumentacija zaledja (vključno z ADR, diagrami in wireframi):** https://github.com/pat443/url-shortener-backend/tree/main/docs
 
 ## Lokalni zagon od nič
@@ -16,7 +16,7 @@
    Copy-Item .env.example .env
    ```
 
-   Privzeto je `VITE_API_URL=http://localhost:3000` (naslov lokalnega zaledja). V produkciji na Vercelu nastavi `VITE_API_URL` na javni naslov zaledja. Druge spremenljivke niso potrebne; v `VITE_*` se nikoli ne shranjujejo skrivnosti.
+   Privzeto je `VITE_API_URL=http://localhost:3000` (naslov lokalnega zaledja). V produkciji na Vercelu nastavi `VITE_API_URL` na javni naslov zaledja. Neobvezna spremenljivka `VITE_API_CONFIG_URL` omogoči izvajalno odkrivanje naslova API-ja iz sveže JSON konfiguracije (`{ "apiUrl": "...", "fallbackApiUrls": ["..."] }`); glej razdelek Produkcija in deploy. Druge spremenljivke niso potrebne; v `VITE_*` se nikoli ne shranjujejo skrivnosti.
 
 2. Namesti pakete:
 
@@ -96,6 +96,7 @@ frontend/
 ## Produkcija in deploy
 
 - **Vercel:** framework Vite, build `npm run build`, izhodna mapa `dist`, okoljska spremenljivka `VITE_API_URL` = javni naslov zaledja na Renderju. [`vercel.json`](./vercel.json) prepiše vse poti na `/index.html`, da globoke povezave (npr. `/unlock/:code`, `/links/:id/stats`) po osvežitvi vrnejo `200` (S-19).
+- **Izvajalno odkrivanje API-ja (brez ponovne gradnje):** ob nalaganju (`src/api/resolveApiBase.ts`) aplikacija prebere `api-config.json` ob strani (`apiUrl` + `fallbackApiUrls`) in, če je nastavljena `VITE_API_CONFIG_URL`, še svežo kopijo istega JSON-a (npr. GitHub Contents API z glavo `Accept: application/vnd.github.raw+json`). Vse kandidate vzporedno preizkusi prek `GET /health` (`status: ok`, `database: up`) in izbere prvega delujočega po vrstnem redu; če noben ne odgovori, uporabi prvega in prikaže običajno stanje napake z gumbom za ponovni poskus. Tako ista zgrajena datoteka deluje tudi po spremembi javnega tunela, brez čakanja na Cache-Control GitHub Pages ali osvežitev predpomnilnika brskalnika. Za privzeti lokalni razvoj konfiguracija ni potrebna (uporabi se `VITE_API_URL`).
 - **CORS in preusmeritve:** produkcijsko domeno Vercela vpiši v `FRONTEND_URL` zaledja (zaledje dovoli samo te domene in tja preusmerja `/unlock/:code` in `/error`).
 - **CI:** [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) ob pushu/PR na `main` izvede `npm ci`, `npm run lint` in `npm run build`.
 - **Brezplačni nivo Vercela:** glej ADR-006 v dokumentaciji zaledja.

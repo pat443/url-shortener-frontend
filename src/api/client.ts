@@ -22,9 +22,49 @@ export class ApiRequestError extends Error {
   }
 }
 
-export const API_BASE_URL =
-  (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ??
-  'http://localhost:3000';
+export function normalizeApiBaseUrl(raw: string | undefined): string | null {
+  const value = raw?.trim();
+  if (!value) {
+    return null;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      return null;
+    }
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Built-in fallback; in production the API base is resolved at load time (see resolveApiBase.ts). */
+export const DEFAULT_API_BASE_URL =
+  normalizeApiBaseUrl(import.meta.env.VITE_API_URL) ?? 'http://localhost:3000';
+
+/**
+ * Active API base URL. Exported as a live `let` binding so every module that imports it
+ * (schemas, URL builders, links) sees the value chosen at load time before React renders.
+ */
+export let API_BASE_URL = DEFAULT_API_BASE_URL;
+
+let resolvedApiBaseUrls: string[] = [DEFAULT_API_BASE_URL];
+
+export function setResolvedApiBaseUrl(selected: string, candidates: readonly string[]): void {
+  const normalizedSelected = normalizeApiBaseUrl(selected) ?? DEFAULT_API_BASE_URL;
+  API_BASE_URL = normalizedSelected;
+  const normalizedCandidates = candidates
+    .map((candidate) => normalizeApiBaseUrl(candidate))
+    .filter((candidate): candidate is string => candidate !== null);
+  resolvedApiBaseUrls = normalizedCandidates.includes(normalizedSelected)
+    ? normalizedCandidates
+    : [normalizedSelected, ...normalizedCandidates];
+}
+
+/** All candidate API base URLs discovered at load time (used to block links pointing at our own hosts). */
+export function getApiBaseUrlCandidates(): string[] {
+  return [...resolvedApiBaseUrls];
+}
 
 interface RequestResult<T> {
   data: T;

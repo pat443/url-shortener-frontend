@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { API_BASE_URL } from '../api/client';
+import { getApiBaseUrlCandidates } from '../api/client';
 
 export const CUSTOM_CODE_REGEX = /^[A-Za-z0-9-]{4,20}$/;
 export const GENERATED_CODE_LENGTH = 7;
@@ -67,10 +67,15 @@ export const RESERVED_CODES: ReadonlySet<string> = new Set([
 
 function getOwnHostnames(): string[] {
   const hosts = new Set<string>();
-  try {
-    hosts.add(new URL(API_BASE_URL).hostname.toLowerCase());
-  } catch {
-    // Ignore malformed VITE_API_URL.
+  for (const baseUrl of getApiBaseUrlCandidates()) {
+    try {
+      const host = new URL(baseUrl).hostname.toLowerCase();
+      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1') {
+        hosts.add(host);
+      }
+    } catch {
+      // Ignore malformed candidate URL.
+    }
   }
   if (typeof window !== 'undefined' && window.location.hostname) {
     hosts.add(window.location.hostname.toLowerCase());
